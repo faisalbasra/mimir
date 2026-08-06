@@ -24,6 +24,8 @@ class HarnessConfig:
     extract: ProviderConfig = field(default_factory=ProviderConfig)
     reason: ProviderConfig = field(default_factory=ProviderConfig)
     transcribe: ProviderConfig = field(default_factory=ProviderConfig)
+    # Used when the primary embed provider fails
+    fallback_embed: Optional[ProviderConfig] = None
 
 
 PRESETS = {
@@ -50,6 +52,40 @@ PRESETS = {
         extract=ProviderConfig(provider="ollama", model=s.llm_model, base_url=s.ollama_base_url),
         reason=ProviderConfig(provider="anthropic", model="claude-haiku-4-5-20251001", api_key=s.anthropic_api_key),
         transcribe=ProviderConfig(provider="ollama", model=s.llm_model, base_url=s.ollama_base_url),
+    ),
+    "openrouter": lambda s: HarnessConfig(
+        embed=ProviderConfig(
+            provider="openai",
+            model=s.embedding_model,
+            embed_model=s.embedding_model,
+            base_url=s.openai_base_url,
+            api_key=s.openai_api_key,
+        ),
+        extract=ProviderConfig(
+            provider="openai",
+            model=s.llm_model,
+            base_url=s.openai_base_url,
+            api_key=s.openai_api_key,
+        ),
+        reason=ProviderConfig(
+            provider="openai",
+            model=s.llm_model,
+            base_url=s.openai_base_url,
+            api_key=s.openai_api_key,
+        ),
+        transcribe=ProviderConfig(
+            provider="openai",
+            model=s.llm_model,
+            base_url=s.openai_base_url,
+            api_key=s.openai_api_key,
+        ),
+        fallback_embed=ProviderConfig(
+            provider="openai",
+            model=s.embedding_model,
+            embed_model=s.embedding_model,
+            base_url=s.nvidia_base_url,
+            api_key=s.nvidia_api_key,
+        ) if s.nvidia_api_key else None,
     ),
 }
 
@@ -101,7 +137,12 @@ def _create_provider(config: ProviderConfig):
             logger.warning("OpenAI provider configured but no API key set, falling back to ollama")
             return OllamaProvider(base_url=config.base_url or "http://ollama:11434", model="gemma4")
         from src.harness.providers.openai import OpenAIProvider
-        return OpenAIProvider(api_key=config.api_key, model=config.model, embed_model=config.embed_model)
+        return OpenAIProvider(
+            api_key=config.api_key,
+            model=config.model,
+            embed_model=config.embed_model,
+            base_url=config.base_url or "https://api.openai.com/v1",
+        )
     logger.warning(f"Unknown provider '{config.provider}', falling back to ollama")
     return OllamaProvider(
         base_url=config.base_url or "http://ollama:11434",
@@ -122,6 +163,11 @@ class HarnessRouter:
             AIOperation.REASON: _create_provider(self.config.reason),
             AIOperation.TRANSCRIBE: _create_provider(self.config.transcribe),
         }
+        self._fallback_embed = (
+            _create_provider(self.config.fallback_embed)
+            if self.config.fallback_embed
+            else None
+        )
 
     async def complete(
         self,
@@ -145,7 +191,13 @@ class HarnessRouter:
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         provider = self._providers[AIOperation.EMBED]
-        return await provider.embed(texts)
+        try:
+            return await provider.embed(texts)
+        except Exception as exc:
+            if self._fallback_embed is None:
+                raise
+            logger.warning(f"Primary embed provider failed ({exc}); retrying with NVIDIA fallback")
+            return await self._fallback_embed.embed(texts)
 
     async def health(self) -> dict[str, bool]:
         results = {}

@@ -32,7 +32,10 @@ services:
       - HARNESS_PRESET=${HARNESS_PRESET:-local}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - NVIDIA_BASE_URL=${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_USER_ID=${TELEGRAM_USER_ID:-}
@@ -50,9 +53,6 @@ services:
       - DIGEST_HOUR=${DIGEST_HOUR:-8}
     volumes:
       - ${DATA_PATH:-./data}:/data
-    depends_on:
-      ollama:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
@@ -60,25 +60,4 @@ services:
       retries: 5
       start_period: 10s
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: mimir-ollama
-    restart: unless-stopped
-    ports:
-      - "11435:11434"
-    volumes:
-      - ${OLLAMA_MODELS_PATH:-./ollama-models}:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    # Uncomment for GPU passthrough:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: 1
-    #           capabilities: [gpu]
+  # Ollama removed — using OpenRouter + NVIDIA Build for all AI operations
