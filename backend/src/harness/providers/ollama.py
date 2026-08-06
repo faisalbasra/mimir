@@ -7,6 +7,19 @@ import httpx
 logger = logging.getLogger("mimir.harness.ollama")
 
 
+def _format_ollama_error(endpoint: str, model: str, exc: httpx.HTTPStatusError) -> str:
+    status = exc.response.status_code if exc.response else "unknown"
+    detail = ""
+    if exc.response is not None:
+        try:
+            payload = exc.response.json()
+            detail = payload.get("error") or str(payload)
+        except Exception:
+            detail = exc.response.text
+    detail = (detail or str(exc)).strip()
+    return f"Ollama {status} error on {endpoint} for model '{model}': {detail}"
+
+
 class OllamaProvider:
     def __init__(self, base_url: str, model: str, embed_model: Optional[str] = None):
         self._base_url = base_url.rstrip("/")
@@ -47,21 +60,31 @@ class OllamaProvider:
         if images:
             payload["images"] = [base64.b64encode(img).decode("utf-8") for img in images]
 
-        resp = await self._client.post("/api/generate", json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-        return data.get("response", "")
+        try:
+            resp = await self._client.post("/api/generate", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("response", "")
+        except httpx.HTTPStatusError as exc:
+            message = _format_ollama_error("/api/generate", self._model, exc)
+            logger.error(message)
+            raise RuntimeError(message) from exc
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         embeddings = []
         for text in texts:
-            resp = await self._client.post(
-                "/api/embeddings",
-                json={"model": self._embed_model, "prompt": text},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            embeddings.append(data["embedding"])
+            try:
+                resp = await self._client.post(
+                    "/api/embeddings",
+                    json={"model": self._embed_model, "prompt": text},
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                embeddings.append(data["embedding"])
+            except httpx.HTTPStatusError as exc:
+                message = _format_ollama_error("/api/embeddings", self._embed_model, exc)
+                logger.error(message)
+                raise RuntimeError(message) from exc
         return embeddings
 
     async def health_check(self) -> bool:
