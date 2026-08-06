@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     # Provider API keys (optional)
     anthropic_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
+    openai_base_url: str = "https://api.openai.com/v1"
     google_api_key: Optional[str] = None
 
     # Email capture (IMAP)
