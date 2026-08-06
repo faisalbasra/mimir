@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     logger.info("Database initialized")
 
     # Initialize vector store
-    app.state.vector_store = VectorStore(settings.chroma_path)
+    app.state.vector_store = VectorStore(settings.chroma_path, settings.embedding_model)
     logger.info("Vector store initialized")
 
     # Initialize AI harness (overlay DB-stored API keys + persisted preset)
