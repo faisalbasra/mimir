@@ -217,11 +217,13 @@ export default function Settings() {
   }
 
   const presets = [
-    { name: "local", desc: "All local via Ollama (free, private)" },
-    { name: "hybrid", desc: "Local embeddings + cloud reasoning" },
-    { name: "cloud", desc: "All cloud APIs (best quality)" },
-    { name: "budget", desc: "Local + cheap cloud model" },
+    { name: "local",       group: "local",  desc: "All local via Ollama (free, private)" },
+    { name: "hybrid",      group: "local",  desc: "Local embeddings + cloud reasoning" },
+    { name: "budget",      group: "cloud",  desc: "Local embeddings + cheap cloud model" },
+    { name: "openrouter",  group: "cloud",  desc: "All via OpenRouter (free & paid models)" },
+    { name: "cloud",       group: "cloud",  desc: "All via Anthropic / OpenAI APIs" },
   ];
+  const activePreset: string | undefined = (config as { active_preset?: string } | undefined)?.active_preset;
 
   const statusColors: Record<string, string> = {
     complete: "text-emerald-400", running: "text-blue-400", error: "text-red-400",
@@ -339,18 +341,35 @@ export default function Settings() {
         <div className="space-y-6">
           {/* Presets */}
           <Card title="Presets" icon={Cpu}>
-            <div className="grid grid-cols-2 gap-2">
-              {presets.map((p) => (
-                <button key={p.name} onClick={() => handleApplyPreset(p.name)} disabled={!!applying}
-                  className="flex items-center gap-3 p-3 bg-surface-3 border border-border-subtle rounded-xl text-left hover:border-brand-500/30 transition-colors disabled:opacity-50">
-                  {applying === p.name ? <Loader2 className="w-4 h-4 text-brand-400 animate-spin" /> : <Cpu className="w-4 h-4 text-zinc-500" />}
-                  <div>
-                    <span className="text-sm text-white capitalize">{p.name}</span>
-                    <p className="text-xs text-zinc-500">{p.desc}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {activePreset && (
+              <p className="text-xs text-zinc-500 mb-3">Active: <span className="text-brand-400 font-medium">{activePreset}</span></p>
+            )}
+            {(["local", "cloud"] as const).map((group) => (
+              <div key={group} className="mb-4 last:mb-0">
+                <p className="text-xs text-zinc-600 uppercase tracking-wide mb-2">{group === "local" ? "Local" : "Cloud / API"}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {presets.filter((p) => p.group === group).map((p) => {
+                    const isActive = activePreset === p.name;
+                    return (
+                      <button key={p.name} onClick={() => handleApplyPreset(p.name)} disabled={!!applying}
+                        className={`flex items-center gap-3 p-3 bg-surface-3 border rounded-xl text-left transition-colors disabled:opacity-50 ${
+                          isActive
+                            ? "border-brand-500/60 ring-1 ring-brand-500/30"
+                            : "border-border-subtle hover:border-brand-500/30"
+                        }`}>
+                        {applying === p.name
+                          ? <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
+                          : <Cpu className={`w-4 h-4 ${isActive ? "text-brand-400" : "text-zinc-500"}`} />}
+                        <div>
+                          <span className={`text-sm capitalize ${isActive ? "text-brand-300 font-medium" : "text-white"}`}>{p.name}</span>
+                          <p className="text-xs text-zinc-500">{p.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </Card>
 
           {/* API Keys */}
@@ -401,16 +420,19 @@ export default function Settings() {
           {config && (
             <Card title="Current Configuration">
               <div className="space-y-2">
-                {Object.entries(config).map(([op, cfg]) => (
+                {Object.entries(config).filter(([op]) => op !== "active_preset").map(([op, cfg]) => {
+                  const opCfg = cfg as { provider: string; model: string };
+                  return (
                   <div key={op} className="flex items-center justify-between bg-surface-3 rounded-xl px-4 py-2.5">
                     <span className="text-sm text-zinc-300 capitalize">{op}</span>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs text-zinc-500">{cfg.provider}</span>
-                      <span className="text-xs text-brand-400">{cfg.model}</span>
+                      <span className="text-xs text-zinc-500">{opCfg.provider}</span>
+                      <span className="text-xs text-brand-400">{opCfg.model}</span>
                       {health?.status && (health.status[op] ? <CheckCircle className="w-4 h-4 text-emerald-400" /> : <XCircle className="w-4 h-4 text-red-400" />)}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </Card>
           )}
