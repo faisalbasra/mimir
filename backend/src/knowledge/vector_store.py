@@ -8,14 +8,25 @@ logger = logging.getLogger("mimir.vector")
 COLLECTION_NAME = "mimir_notes"
 
 
+def _slug_model_name(model_name: str) -> str:
+    # Keep collection names stable and filesystem-safe across provider/model switches.
+    slug = model_name.lower().replace("/", "__").replace(":", "__").replace("-", "_")
+    return "".join(ch for ch in slug if ch.isalnum() or ch == "_")
+
+
 class VectorStore:
-    def __init__(self, persist_path: str):
+    def __init__(self, persist_path: str, embedding_model: str):
         self.client = chromadb.PersistentClient(path=persist_path)
+        self.collection_name = f"{COLLECTION_NAME}__{_slug_model_name(embedding_model)}"
         self.collection = self.client.get_or_create_collection(
-            name=COLLECTION_NAME,
+            name=self.collection_name,
             metadata={"hnsw:space": "cosine"},
         )
-        logger.info(f"Vector store initialized with {self.collection.count()} documents")
+        logger.info(
+            "Vector store initialized: collection=%s docs=%s",
+            self.collection_name,
+            self.collection.count(),
+        )
 
     def add_chunks(
         self,

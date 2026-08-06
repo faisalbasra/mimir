@@ -101,6 +101,33 @@ class TelegramAdapter(PlatformAdapter):
             logger.error(f"Telegram send failed: {e}")
             return False
 
+    async def test_connection(self, recipient_id: str) -> tuple[bool, str]:
+        """Validate the bot token and attempt a test message. Returns (ok, error_or_empty)."""
+        # 1. Verify the bot token works
+        try:
+            resp = await self._client.get(f"{self._api}/getMe")
+            data = resp.json()
+            if not data.get("ok"):
+                desc = data.get("description", "Invalid bot token")
+                return False, f"Bot token rejected by Telegram: {desc}"
+        except Exception as e:
+            return False, f"Could not reach Telegram API: {e}"
+
+        # 2. Attempt to send a test message
+        try:
+            payload = {"chat_id": recipient_id, "text": "Mimir test message — your bridge is working!"}
+            resp = await self._client.post(f"{self._api}/sendMessage", json=payload)
+            data = resp.json()
+            if data.get("ok"):
+                return True, ""
+            desc = data.get("description", "Unknown error")
+            # Give a helpful hint for the most common mistake
+            if "chat not found" in desc.lower() or "user not found" in desc.lower():
+                desc += " — send /start to your bot first, then use your numeric chat ID (not @username)"
+            return False, desc
+        except Exception as e:
+            return False, f"Send failed: {e}"
+
     async def send_document(
         self, recipient_id: str, file_bytes: bytes, filename: str, caption: str = "",
     ) -> bool:

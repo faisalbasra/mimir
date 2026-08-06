@@ -47,7 +47,13 @@ async def harness_health(request: Request):
 async def harness_config(request: Request):
     harness = request.app.state.harness
     config = harness.config
+    row = await db.fetch_one("SELECT value FROM settings WHERE key = 'active_preset'")
+    active_preset = json.loads(row["value"]) if row else None
+    if not active_preset:
+        from src.config import get_settings
+        active_preset = get_settings().harness_preset
     return {
+        "active_preset": active_preset,
         "embed": {"provider": config.embed.provider, "model": config.embed.model},
         "extract": {"provider": config.extract.provider, "model": config.extract.model},
         "reason": {"provider": config.reason.provider, "model": config.reason.model},
@@ -58,12 +64,13 @@ async def harness_config(request: Request):
 @router.get("/harness/presets")
 async def harness_presets():
     return {
-        "presets": ["local", "hybrid", "cloud", "budget"],
+        "presets": ["local", "hybrid", "cloud", "budget", "openrouter"],
         "descriptions": {
             "local": "All operations run locally via Ollama (free, private)",
             "hybrid": "Embeddings + extraction local, reasoning via cloud API (best quality)",
             "cloud": "All operations via cloud APIs (highest quality, costs money)",
             "budget": "Local + cheap cloud model for reasoning (good balance)",
+            "openrouter": "All operations via OpenRouter (OpenAI-compatible API)",
         },
     }
 
