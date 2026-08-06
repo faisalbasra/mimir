@@ -24,6 +24,8 @@ class HarnessConfig:
     extract: ProviderConfig = field(default_factory=ProviderConfig)
     reason: ProviderConfig = field(default_factory=ProviderConfig)
     transcribe: ProviderConfig = field(default_factory=ProviderConfig)
+    # Used when the primary embed provider fails
+    fallback_embed: Optional[ProviderConfig] = None
 
 
 PRESETS = {
@@ -77,6 +79,13 @@ PRESETS = {
             base_url=s.openai_base_url,
             api_key=s.openai_api_key,
         ),
+        fallback_embed=ProviderConfig(
+            provider="openai",
+            model=s.embedding_model,
+            embed_model=s.embedding_model,
+            base_url=s.nvidia_base_url,
+            api_key=s.nvidia_api_key,
+        ) if s.nvidia_api_key else None,
     ),
 }
 
@@ -154,6 +163,11 @@ class HarnessRouter:
             AIOperation.REASON: _create_provider(self.config.reason),
             AIOperation.TRANSCRIBE: _create_provider(self.config.transcribe),
         }
+        self._fallback_embed = (
+            _create_provider(self.config.fallback_embed)
+            if self.config.fallback_embed
+            else None
+        )
 
     async def complete(
         self,
@@ -177,7 +191,13 @@ class HarnessRouter:
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         provider = self._providers[AIOperation.EMBED]
-        return await provider.embed(texts)
+        try:
+            return await provider.embed(texts)
+        except Exception as exc:
+            if self._fallback_embed is None:
+                raise
+            logger.warning(f"Primary embed provider failed ({exc}); retrying with NVIDIA fallback")
+            return await self._fallback_embed.embed(texts)
 
     async def health(self) -> dict[str, bool]:
         results = {}

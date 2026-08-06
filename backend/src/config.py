@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
     google_api_key: Optional[str] = None
+    nvidia_api_key: Optional[str] = None
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
 
     # Email capture (IMAP)
     imap_host: Optional[str] = None
