@@ -8,9 +8,6 @@ import httpx
 
 logger = logging.getLogger("mimir.harness.openai")
 
-CHAT_URL = "https://api.openai.com/v1/chat/completions"
-EMBED_URL = "https://api.openai.com/v1/embeddings"
-
 
 def _detect_image_mime(data: bytes) -> str:
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -25,11 +22,19 @@ def _detect_image_mime(data: bytes) -> str:
 
 
 class OpenAIProvider:
-    def __init__(self, api_key: str, model: str = "gpt-4o", embed_model: Optional[str] = None):
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gpt-4o",
+        embed_model: Optional[str] = None,
+        base_url: str = "https://api.openai.com/v1",
+    ):
         self._api_key = api_key
         self._model = model
         self._embed_model = embed_model or "text-embedding-3-small"
+        self._base_url = base_url.rstrip("/")
         self._client = httpx.AsyncClient(
+            base_url=self._base_url,
             timeout=120.0,
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -85,7 +90,7 @@ class OpenAIProvider:
         if response_format == "json":
             payload["response_format"] = {"type": "json_object"}
 
-        resp = await self._client.post(CHAT_URL, json=payload)
+        resp = await self._client.post("/chat/completions", json=payload)
         resp.raise_for_status()
         data = resp.json()
         return data["choices"][0]["message"]["content"]
@@ -96,7 +101,7 @@ class OpenAIProvider:
         for i in range(0, len(texts), 100):
             batch = texts[i:i + 100]
             resp = await self._client.post(
-                EMBED_URL,
+                "/embeddings",
                 json={"model": self._embed_model, "input": batch},
             )
             resp.raise_for_status()
@@ -110,7 +115,7 @@ class OpenAIProvider:
             return False
         try:
             resp = await self._client.post(
-                CHAT_URL,
+                "/chat/completions",
                 json={
                     "model": self._model,
                     "messages": [{"role": "user", "content": "hi"}],
