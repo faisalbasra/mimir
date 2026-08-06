@@ -329,7 +329,7 @@ async def patch_bridge_config(request: Request):
 async def test_bridge(platform: str):
     """Send a test message to the specified platform."""
     if not _bridge_state or platform not in _bridge_state.adapters:
-        return {"success": False, "error": f"{platform} not configured"}
+        return {"success": False, "error": f"{platform} not configured — save the config first"}
 
     adapter = _bridge_state.adapters[platform]
 
@@ -345,7 +345,12 @@ async def test_bridge(platform: str):
             pass
 
     if not recipient:
-        return {"success": False, "error": "No recipient configured"}
+        return {"success": False, "error": "No recipient configured (set User ID or Channel ID)"}
+
+    if platform == Platform.TELEGRAM:
+        from src.bridge.adapters.telegram import TelegramAdapter
+        ok, error = await adapter.test_connection(recipient)  # type: ignore[attr-defined]
+        return {"success": ok, "error": error if not ok else None}
 
     msg = OutboundMessage(
         platform=platform,
@@ -353,7 +358,7 @@ async def test_bridge(platform: str):
         text=adapter.format_text("Mimir test message — your bridge is working!"),
     )
     ok = await adapter.send(msg)
-    return {"success": ok}
+    return {"success": ok, "error": None if ok else "Send failed — check backend logs"}
 
 
 @management_router.get("/log")
