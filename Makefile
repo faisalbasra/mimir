@@ -1,4 +1,4 @@
-.PHONY: build up down restart dev dev-frontend dev-backend logs clean
+.PHONY: build up down restart dev dev-frontend dev-backend logs logs-backend test clean bootstrap-models
 
 # === Docker (production) ===
 
@@ -6,6 +6,20 @@
 build:
 	docker compose build
 	docker compose up -d
+	$(MAKE) bootstrap-models
+
+# Ensure required Ollama models are available in the running stack
+bootstrap-models:
+	@echo "Waiting for Ollama to be ready..."
+	@for i in $$(seq 1 60); do \
+		docker compose exec -T ollama ollama list >/dev/null 2>&1 && break; \
+		echo "  still waiting ($$i/60)"; \
+		sleep 2; \
+	done
+	@echo "Pulling LLM model: $${LLM_MODEL:-gemma4}"
+	docker compose exec -T ollama ollama pull "$${LLM_MODEL:-gemma4}"
+	@echo "Pulling embedding model: $${EMBEDDING_MODEL:-nomic-embed-text}"
+	docker compose exec -T ollama ollama pull "$${EMBEDDING_MODEL:-nomic-embed-text}"
 
 # Start (assumes images already built)
 up:

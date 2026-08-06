@@ -195,7 +195,7 @@ export function getHarnessHealth() {
 }
 
 export function getHarnessConfig() {
-  return request<Record<string, { provider: string; model: string }>>(
+  return request<{ active_preset?: string } & Record<string, { provider: string; model: string }>>(
     "/harness/config",
   );
 }
